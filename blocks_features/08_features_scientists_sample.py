@@ -57,7 +57,7 @@ def process_file(file, pair_lst):
         # 返回特征名称和对应的特征值列表
         return feature_name, feature_values
     except Exception as e:
-        print(f"Error reading {file_path}: {e}")
+        print(f"Error reading {file}: {e}")
         return []
 # 合并所有feature数据
 def features_merge(inventor_folder, patents_cp_dict):
@@ -71,20 +71,20 @@ def features_merge(inventor_folder, patents_cp_dict):
                 patents = pair.strip().split('_')
                 pair_key = f'{patents[0]}_{patents[1]}'
                 reverse_pair_key = f'{patents[1]}_{patents[0]}'
-                diff_days = patents_cp_dict.get(pair_key) or patents_cp_dict.get(reverse_pair_key)
+                diff_days = patents_cp_dict.get(pair_key) if patents_cp_dict.get(pair_key) is not None else patents_cp_dict.get(reverse_pair_key)
 
                 if diff_days is not None:
                     pair_lst.append(i)
                     diff_days_lst.append(str(diff_days))
 
         feature_data = []
-        with ThreadPoolExecutor(max_workers=12) as executor:
+        with ProcessPoolExecutor(max_workers=18) as executor:
             # 提交所有文件处理任务，并保留futures以保持顺序
             futures = [executor.submit(process_file, file, pair_lst) for file in sorted_files]
             # 按提交顺序获取future结果
             for future in futures:
                 try:
-                    # 尝试解包future的结果
+                    # 解包future的结果
                     feature_name, feature_values = future.result()
                     feature_data.append((feature_name, feature_values))
                 except ValueError as e:
@@ -164,6 +164,20 @@ if __name__ == '__main__':
     del scientists_date
     gc.collect()
 
+    # 合并features
+    features_data = features_df('features_split_sample', patents_cp_dict)
+    features_data.to_csv('clean_data/features_scientists_pos_new0430.csv', index=False, encoding='utf-8')
+
+    scientist_labeled = pd.read_csv('raw_data/scientists_nmclean.csv')
+    for p in set(features_data['patents_cp']):
+        p_lst = p.split('_')
+        if scientist_labeled[scientist_labeled['ida']==p_lst[0]]['ID'].values[0] != scientist_labeled[scientist_labeled['ida']==p_lst[1]]['ID'].values[0]:
+            features_data.loc[features_data['patents_cp']==p, 'label'] = 0
+            print(p)
+    features_data[features_data['label']==0]
+    features_data.to_csv('clean_data/features_scientists_pos_new0501.csv', index=False, encoding='utf-8')
+
+    print('features dataframe finished.')
     # 合并features
     features_data = features_df('features_split_sample', patents_cp_dict)
     features_data.to_csv('clean_data/features_scientists_pos_new.csv', index=False, encoding='utf-8')
